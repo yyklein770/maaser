@@ -30,7 +30,7 @@ const doc=path=>{const[c,id]=path.split('/');return{id,path,set:data=>write([{op
 const collection=c=>({doc:id=>doc(c+'/'+(id||newId())),onSnapshot:cb=>sub(()=>cb({docs:(docs[c]||[]).map(d=>snap(d.id,d)),metadata:{fromCache:!fresh}}))});
 const save=async({filename,data})=>{const a=document.createElement('a'),u=URL.createObjectURL(new Blob([data]));a.href=u;a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000)};
 window.claude={use:async k=>k==='db'?{doc,collection}:k==='downloads'?{save}:null,
-  extra:'<h2>This phone</h2><p class="muted">A backup file holds everything. Restoring adds back only what is missing.</p><div class="chips"><button data-x="backup">Save a backup</button><button data-x="restore">Restore a backup</button><button data-x="out">Sign out</button></div><p id="x-msg" role="status"></p>'};
+  extra:'<h2>This phone</h2><p class="muted">A backup file holds everything. Restoring adds back only what is missing.</p><div class="chips"><button data-x="backup">Save a backup</button><button data-x="restore">Restore a backup</button><button data-x="out">Sign out</button></div><input type="file" id="x-file" accept=".json,application/json" aria-label="Backup file" hidden><p id="x-msg" role="status"></p>'};
 const say=m=>{const e=document.getElementById('x-msg');if(e)e.textContent=m};
 async function restore(file){
   let b;try{b=JSON.parse(await file.text());if(b.app!=='maaser'||!COLS.every(c=>Array.isArray(b.docs[c])))throw 0}catch{return say('That isn’t a Maaser backup file.')}
@@ -42,8 +42,9 @@ async function restore(file){
 }
 document.addEventListener('click',e=>{const x=e.target.closest('[data-x]')?.dataset.x;if(!x)return;
   if(x==='backup')fresh?save({filename:'Maaser backup.json',data:JSON.stringify({app:'maaser',docs})}):say('Still loading your records. Try again in a moment.');
-  if(x==='restore'){const i=document.createElement('input');i.type='file';i.accept='.json,application/json';i.onchange=()=>i.files[0]&&restore(i.files[0]);i.click()}
+  if(x==='restore')document.getElementById('x-file').click();
   if(x==='out'){call('logout').catch(()=>{});showLogin()}});
+document.addEventListener('change',e=>{if(e.target.id==='x-file'&&e.target.files[0]){restore(e.target.files[0]);e.target.value=''}});
 let shown=false;
 function showLogin(){
   tok=null;docs=null;fresh=false;ls.set('tok',null);ls.set('data',null);if(shown)return;shown=true;
