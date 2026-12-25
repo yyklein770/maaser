@@ -101,6 +101,7 @@ const pad=n=>String(n).padStart(2,'0');
 const iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
 const nextM=m=>{let[y,n]=m.split('-').map(Number);return n===12?(y+1)+'-01':y+'-'+pad(n+1)};
 const monthsFrom=(a,b)=>{const r=[];for(let m=a;m<=b&&r.length<600;m=nextM(m))r.push(m);return r};
+const lastM=(m,n)=>{while(--n>0)m=nextM(m);return m};
 const amountAt=(r,m)=>{let a=null;for(const s of r.steps)if(s.from<=m)a=s.cents;return r.end&&m>r.end?null:a};
 const occurrences=(r,today)=>monthsFrom(r.steps[0].from,today.slice(0,7)).flatMap(m=>{
   const cents=amountAt(r,m);if(!cents||(r.skip||[]).includes(m))return[];
@@ -138,6 +139,7 @@ const mName=(m,short)=>{const[y,n]=m.split('-').map(Number);return new Date(y,n-
 const HEB={Tishri:'Tishrei',Heshvan:'Cheshvan',Tevet:'Teves',Shevat:'Shvat',Nisan:'Nissan'};
 const dName=s=>{const[y,m,d]=s.split('-').map(Number),x=new Date(y,m-1,d);let h='';try{const p=new Intl.DateTimeFormat('en-u-ca-hebrew',{day:'numeric',month:'long'}).formatToParts(x),g=t=>p.find(q=>q.type===t).value;h=' · '+g('day')+' '+(HEB[g('month')]||g('month'))}catch{}return x.toLocaleDateString('en-US',{month:'short',day:'numeric'})+h};
 const opts=(list,v)=>list.map(([a,b])=>`<option value="${esc(a)}"${a===v?' selected':''}>${esc(b)}</option>`).join('');
+const nth=n=>n+(n>10&&n<14?'th':['th','st','nd','rd'][n%10]||'th');
 const today=()=>iso(new Date());
 const KIND={income:'Income',deduct:'Deduction',give:'Tzedakah'};
 
@@ -196,7 +198,7 @@ const balT=b=>b>0?money(b)+' to give':b<0?money(-b)+' ahead':'Even';
 function monthsV(c){return`<div class="in"><h1 class="title">Months</h1>${seg()}<p class="muted">Each month shows where you stood at the end of it. Tap a month to see and change what’s in it.</p>${[...c.months].reverse().map(m=>{const o=open.has(m.m);return`<section class="month"><button class="row" aria-expanded="${o}" data-do="month" data-m="${m.m}"><b>${mName(m.m)}</b><small>${m.income?'Income '+money(m.income):'No income entered'}${m.income&&!m.hasCheck?', no Yeshiva check':''} · gave ${money(m.give)}</small><span class="amt">${balT(m.bal)}</span></button>${o?`<div class="body">${sums(m)}<div>${m.items.map(row).join('')}</div><div class="chips" style="margin-top:14px">${['give','income','deduct'].map(k=>`<button data-do="new" data-kind="${k}" data-m="${m.m}">Add ${KIND[k].toLowerCase()}</button>`).join('')}</div></div>`:''}</section>`}).join('')}
   <h2>Since ${mName(S.settings.start)}</h2><dl class="sum"><div><dt>Income</dt><dd>${money(c.income)}</dd></div>${catRows({cats:CATS.map(([,n])=>[n,c.months.reduce((s,m)=>s+(m.cats.find(x=>x[0]===n)?.[1]||0),0)]).filter(x=>x[1])})}<div><dt>Deductions</dt><dd>${money(c.deduct?-c.deduct:0)}</dd></div><div><dt>Maaser (${S.settings.rate}%)</dt><dd>${money(c.due)}</dd></div>${S.settings.opening?`<div><dt>From before</dt><dd>${balT(S.settings.opening)}</dd></div>`:''}<div><dt>Tzedakah given</dt><dd>${money(c.given)}</dd></div><div class="tot"><dt>Now</dt><dd>${balT(c.bal)}</dd></div></dl></div>`}
 function recV(){const now=today().slice(0,7),list=k=>{const a=S.recurring.filter(r=>r.kind===k).sort((x,y)=>x.name.localeCompare(y.name));
-  return a.map(r=>{const done=r.end&&r.end<now,last=r.steps.filter(s=>s.from<=now).at(-1)||r.steps[0];return`<button class="row" data-do="rec" data-id="${esc(r.id)}"><b>${esc(r.name)}${r.status==='ask'?' <span class="tag">Ask the rabbi</span>':r.status==='no'?' <span class="tag">Not counted</span>':''}</b><small>${k==='give'?'Day '+(r.day||1)+' of each month':'Every month'} · ${done?'ended '+mName(r.end):'since '+mName(r.steps[0].from)}${r.note?' · '+esc(r.note):''}</small><span class="amt">${done?'Ended':money(last.cents)}</span></button>`}).join('')};
+  return a.map(r=>{const done=r.end&&r.end<now,last=r.steps.filter(s=>s.from<=now).at(-1)||r.steps[0];return`<button class="row" data-do="rec" data-id="${esc(r.id)}"><b>${esc(r.name)}${r.status==='ask'?' <span class="tag">Ask the rabbi</span>':r.status==='no'?' <span class="tag">Not counted</span>':''}</b><small>${k==='give'?'Monthly on the '+nth(r.day||1):'Every month'} · ${done?'ended '+mName(r.end):r.end?monthsFrom(r.steps[0].from,r.end).length+(r.steps[0].from===r.end?' month':' months')+', last one '+mName(r.end):(r.steps[0].from>now?'starts ':'since ')+mName(r.steps[0].from)}${r.note?' · '+esc(r.note):''}</small><span class="amt">${done?'Ended':money(last.cents)}</span></button>`}).join('')};
   const tot=k=>S.recurring.filter(r=>r.kind===k).reduce((s,r)=>s+(amountAt(r,now)||0),0);
   return`<div class="in"><h1 class="title">Recurring</h1><p class="muted">Set these up once. The app adds them every month by itself.</p>
   <h2>Donations${tot('give')?` · ${money(tot('give'))} a month`:''}</h2><div class="list">${list('give')||'<p class="muted">No recurring donations yet.</p>'}</div><p style="margin-top:14px"><button class="btn" data-do="newrec" data-kind="give">Add a recurring donation</button></p>
@@ -239,13 +241,14 @@ function sheetHTML(f){
     <div class="two">${k==='income'?`<label>Type<select id="f-cat" name="cat">${opts(CATS,f.id?catOf(e):'yeshiva')}</select></label>`:`<label>${k==='give'?'To':'For'}<input id="f-name" name="name" list="names" autocomplete="off" maxlength="120" value="${esc(e.name)}"></label><datalist id="names">${names.map(n=>`<option value="${esc(n)}">`).join('')}</datalist>`}
     ${k==='give'?`<label>Date<input id="f-date" name="date" type="date" min="${S.settings.start}-01" max="${today()}" value="${e.date||(f.m&&f.m<today().slice(0,7)?f.m+'-01':today())}"></label>`:`<label>Month<select id="f-month" name="month">${mOpts(e.date?e.date.slice(0,7):f.m)}</select></label>`}</div>
     <div class="two">${statusF(k,e.status)}<label>Note (optional)<input id="f-note" name="note" autocomplete="off" maxlength="300" value="${esc([oldName(e),e.note].filter(Boolean).join(', '))}"></label></div>${foot(f.id&&'Delete')}`}
-  if(f.type==='rec'){const r=f.id?find('recurring',f.id):{},now=today().slice(0,7),k=f.kind,fut=monthsFrom(S.settings.start,(+now.slice(0,4)+3)+now.slice(4));if(r.steps&&r.steps[0].from<fut[0])fut.unshift(r.steps[0].from);const mo=fut.map(m=>[m,mName(m)]);
+  if(f.type==='rec'){const r=f.id?find('recurring',f.id):{},now=today().slice(0,7),k=f.kind,fut=monthsFrom(S.settings.start,(+now.slice(0,4)+3)+now.slice(4));if(r.steps&&r.steps[0].from<fut[0])fut.unshift(r.steps[0].from);const mo=fut.map(m=>[m,mName(m,1).slice(0,3)+' '+m.slice(0,4)]);
     const amt=r.steps?(r.steps.filter(s=>s.from<=now).at(-1)||r.steps[0]).cents:0;
     return`<div class="top"><h2 id="sheet-title">${f.id?'Change':'Add'} recurring ${k==='give'?'donation':'deduction'}</h2><button type="button" class="x" data-do="close" aria-label="Close">×</button></div>${cash(plain(amt))}
     ${f.id?`<label>A new amount starts in<select id="f-from" name="from">${opts(mo,now)}</select></label>`:''}
     <div class="${k==='give'?'two':''}"><label>${k==='give'?'To':'For'}<input id="f-name" name="name" autocomplete="off" maxlength="120" value="${esc(r.name)}"></label>
-    ${k==='give'?`<label>Day of the month<select id="f-day" name="day">${opts(Array.from({length:31},(_,i)=>[String(i+1),String(i+1)]),String(r.day||1))}</select></label>`:''}</div>
-    <div class="two"><label>First month<select id="f-start" name="start">${opts(mo,r.steps?r.steps[0].from:S.settings.start)}</select></label><label>Last month<select id="f-end" name="end">${opts([['','Keeps going'],...mo],r.end||'')}</select></label></div>
+    ${k==='give'?`<label>Monthly on the<select id="f-day" name="day">${opts(Array.from({length:31},(_,i)=>[String(i+1),nth(i+1)]),String(r.day||1))}</select></label>`:''}</div>
+    <div class="two"><label>First month<select id="f-start" name="start">${opts(mo,r.steps?r.steps[0].from:S.settings.start)}</select></label><label>For how many months<input id="f-count" name="count" inputmode="numeric" autocomplete="off" maxlength="3" placeholder="Keeps going" value="${r.end?monthsFrom(r.steps[0].from,r.end).length:''}"></label></div>
+    <p class="muted" id="f-ends" style="margin:-2px 2px 0;font-size:14px"></p>${f.id&&!r.end?`<button type="button" class="txt" data-do="stop" style="justify-self:start;min-height:36px">Stop after this month</button>`:''}
     <div class="two">${statusF(k,r.status)}<label>Note (optional)<input id="f-note" name="note" autocomplete="off" maxlength="300" value="${esc(r.note)}"></label></div>${foot(f.id&&'Delete all months')}`}
   if(f.type==='occ'){const r=find('recurring',f.id);return`<div class="top"><h2 id="sheet-title">${esc(r.name)}, ${mName(f.m)}</h2><button type="button" class="x" data-do="close" aria-label="Close">×</button></div><p>This was added by itself because it is recurring.</p><p class="err" id="f-err" role="alert"></p><button class="btn" id="f-save">It didn’t go through this month</button><button type="button" class="btn alt" data-do="rec" data-id="${esc(f.id)}">Change the recurring item</button>`}
   if(f.type==='set'){const s=S.settings;return`<div class="top"><h2 id="sheet-title">Maaser rules</h2><button type="button" class="x" data-do="close" aria-label="Close">×</button></div><div class="two"><label>Percent to give<input id="f-rate" name="rate" inputmode="decimal" autocomplete="off" value="${s.rate}"></label><label>Usual Yeshiva check<input id="f-check" name="check" inputmode="decimal" autocomplete="off" placeholder="$0" value="${plain(s.check)}"></label></div>
@@ -258,7 +261,7 @@ function openSheet(f,vals){
   if(!db||!ready())return toast('Your records are still loading.');
   form=f;const d=$('#sheet');d.innerHTML=`<form id="sheet-form" novalidate>${sheetHTML(f)}</form>`;
   if(vals)for(const[k,v]of Object.entries(vals)){const el=d.querySelector(`[name="${k}"]`);if(el)el.value=v}
-  if(!d.open)d.showModal();d.scrollTop=0;
+  if(!d.open)d.showModal();d.scrollTop=0;ends();
   const a=d.querySelector('#f-amount');if(a&&!f.id&&f.type!=='set')a.focus();
 }
 const closeSheet=()=>{form=null;$('#sheet').close()};
@@ -275,7 +278,7 @@ async function save(){
     await ref('entries',f.id).set({kind:f.kind,date,cents,...(f.kind==='income'?{cat:v.cat,name:''}:{name:t('name')}),note:t('note'),status:v.status,at:f.id?find('entries',f.id).at||0:Date.now(),...(f.id&&find('entries',f.id).ok&&find('entries',f.id).name===t('name')?{ok:true,place:find('entries',f.id).place||''}:{})});return'Saved'}
   if(f.type==='rec'){
     const cents=amt(),name=t('name')||bad('Give it a name.'),old=f.id&&find('recurring',f.id),now=today().slice(0,7);let steps;
-    if(v.end&&v.end<v.start)bad('The last month is before the first month.');
+    const n=t('count');if(n&&!(/^\d+$/.test(n)&&+n>0&&+n<=600))bad('Enter how many months, like 12, or leave it empty.');v.end=n?lastM(v.start,+n):'';
     if(!old)steps=[{from:v.start,cents}];
     else{steps=old.steps.map(s=>({...s}));const cur=(steps.filter(s=>s.from<=now).at(-1)||steps[0]).cents;
       if(cents!==cur){const from=v.from<steps[0].from?steps[0].from:v.from;steps=[...steps.filter(s=>s.from<from),{from,cents}]}
@@ -304,6 +307,7 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('[data-do]');if
   ({tab(){tab=a.tab;render();scrollTo(0,0)},
     month(){open.has(a.m)?open.delete(a.m):open.add(a.m);render();$(`.month [data-m="${a.m}"]`)?.focus({preventScroll:true})},
     by(){by=a.by;tab='months';render();scrollTo(0,0)},
+    stop(){const now=today().slice(0,7),st=$('#f-start').value;$('#f-count').value=Math.max(1,monthsFrom(st,now).length);ends()},
     more(){more=!more;render();$('[data-do=more]').focus({preventScroll:true})},
     kind(){const v=vals();openSheet({...form,kind:a.kind},{amount:v.amount,status:v.status,note:v.note});$(`#sheet [data-kind=${a.kind}]`).focus()},
     place(){openP.has(a.k)?openP.delete(a.k):openP.add(a.k);$('#places').innerHTML=placeList(C);[...document.querySelectorAll('[data-k]')].find(x=>x.dataset.k===a.k)?.focus({preventScroll:true})},
@@ -327,6 +331,8 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('[data-do]');if
   })[a.do]?.()});
 $('#view').addEventListener('change',e=>{if(e.target.id==='sort'){sort=e.target.value;try{localStorage.setItem('maaser-sort',sort)}catch{}render();$('#sort').focus({preventScroll:true})}});
 $('#view').addEventListener('input',e=>{if(e.target.id==='find'){query=e.target.value;$('#places').innerHTML=placeList(C)}});
+const ends=()=>{const p=$('#f-ends');if(!p)return;const v=vals(),n=/^\d+$/.test(v.count)?+v.count:0;p.textContent=n>0&&n<=600?'Last one: '+mName(lastM(v.start,n)):'';p.hidden=!p.textContent};
+$('#sheet').addEventListener('input',ends);
 $('#sheet').addEventListener('submit',e=>{e.preventDefault();if(!$('#f-save').disabled)run(save)});
 $('#sheet').addEventListener('close',()=>{form=null});
 let day=today();document.addEventListener('visibilitychange',()=>{if(!document.hidden&&day!==today()){day=today();render()}});
